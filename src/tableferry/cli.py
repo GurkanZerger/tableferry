@@ -25,6 +25,9 @@ def main():
     c.add_argument("input"), c.add_argument("sql"), c.add_argument("--rows", type=int), c.add_argument("--output")
     c = s.add_parser("compare", help="what differs between two databases of any kinds")
     c.add_argument("input"), c.add_argument("other")
+    c = s.add_parser("rewrite", help="the saved queries and VBA lines of an Access file that need work after the move")
+    c.add_argument("input"), c.add_argument("--dialect", help="where it goes, default sqlite")
+    c.add_argument("--all", action="store_true", help="also show the queries that need no change")
     s.add_parser("mcp", help="run as an MCP server over stdio (the default)")
     for n, q in s.choices.items():
         if n != "mcp":

@@ -13,8 +13,9 @@ public class Access {
   static final Gson G = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
   static PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
   static Map<String, Object> m(Object... kv) { Map<String, Object> r = new LinkedHashMap<>(); for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]); return r; }
-  public static void main(String[] a) throws Exception { if (a[0].equals("read")) read(new File(a[1])); else write(new File(a[1]), a[2]); out.flush(); }
-  static void read(File f) throws Exception {
+  public static void main(String[] a) throws Exception { if (a[0].equals("read")) read(new File(a[1]), false); else if (a[0].equals("code")) read(new File(a[1]), true); else write(new File(a[1]), a[2]); out.flush(); }
+  // code: only what a rewrite needs: tables without rows, every saved query, the names of forms, reports and macros, and the streams of the VBA project
+  static void read(File f, boolean code) throws Exception {
     try (Database d = new DatabaseBuilder(f).setReadOnly(true).setIgnoreBrokenSystemCatalogIndex(true).open()) {
       d.setDateTimeType(DateTimeType.LOCAL_DATE_TIME); d.setColumnOrder(Table.ColumnOrder.DISPLAY);
       for (String n : d.getTableNames()) {
@@ -23,11 +24,24 @@ public class Access {
         for (Column c : t.getColumns()) { boolean need = false; Object def = null; try { need = Boolean.TRUE.equals(c.getProperties().getValue(PropertyMap.REQUIRED_PROP)); def = c.getProperties().getValue(PropertyMap.DEFAULT_VALUE_PROP); } catch (Exception e) {} cols.add(m("name", c.getName(), "type", c.getType().name(), "len", c.getLengthInUnits(), "p", c.getPrecision(), "s", c.getScale(), "auto", c.isAutoNumber(), "need", need, "default", def)); }
         for (Index i : t.getIndexes()) { List<String> k = new ArrayList<>(); for (Index.Column c : i.getColumns()) k.add(c.getName()); if (i.isPrimaryKey()) pk = k; else if (!i.isForeignKey()) idx.add(m("name", i.getName(), "cols", k, "unique", i.isUnique())); }
         out.println(G.toJson(m("table", n, "cols", cols, "pk", pk, "idx", idx, "count", t.getRowCount())));
-        for (Row r : t) { List<Object> v = new ArrayList<>(); for (Column c : t.getColumns()) v.add(plain(r.get(c.getName()))); out.println(G.toJson(m("r", v))); }
+        if (!code) for (Row r : t) { List<Object> v = new ArrayList<>(); for (Column c : t.getColumns()) v.add(plain(r.get(c.getName()))); out.println(G.toJson(m("r", v))); }
       }
       for (Relationship r : d.getRelationships()) { List<String> x = new ArrayList<>(), y = new ArrayList<>(); for (Column c : r.getFromColumns()) x.add(c.getName()); for (Column c : r.getToColumns()) y.add(c.getName()); out.println(G.toJson(m("fk", r.getToTable().getName(), "cols", y, "to", r.getFromTable().getName(), "tocols", x, "cascade", r.cascadeDeletes()))); }
-      try { for (Query q : d.getQueries()) { String s; try { s = q.toSQLString(); } catch (Exception e) { continue; } out.println(G.toJson(m("query", q.getName(), "sql", s))); } } catch (Exception e) {}
+      try { for (Query q : d.getQueries()) { String s; try { s = q.toSQLString(); } catch (Exception e) { if (code) out.println(G.toJson(m("query", q.getName(), "sql", null, "kind", String.valueOf(q.getType())))); continue; } out.println(G.toJson(m("query", q.getName(), "sql", s))); } } catch (Exception e) { if (code) out.println(G.toJson(m("trouble", "queries", "why", String.valueOf(e.getMessage())))); }
+      if (code) { objects(d); vba(d); }
     }
+  }
+  static void objects(Database d) {
+    try { for (Row r : d.getSystemTable("MSysObjects")) { int k = ((Number) r.get("Type")).intValue(); String w = k == -32768 ? "form" : k == -32764 ? "report" : k == -32766 ? "macro" : k == -32761 ? "module" : null; String n = String.valueOf(r.get("Name")); if (w != null && !n.startsWith("~")) out.println(G.toJson(m("object", w, "name", n))); } }
+    catch (Exception e) { out.println(G.toJson(m("trouble", "objects", "why", String.valueOf(e.getMessage())))); }
+  }
+  static void vba(Database d) {
+    try {
+      Set<String> all = d.getSystemTableNames(); Table t = all.contains("MSysAccessStorage") ? d.getSystemTable("MSysAccessStorage") : null;
+      if (t == null) { if (all.contains("MSysAccessObjects")) out.println(G.toJson(m("trouble", "vba", "why", "This file has the Access 2000 format, whose VBA is stored in another way. Save it as .accdb or as Access 2002-2003 and ask again."))); return; }
+      Map<Object, Row> at = new HashMap<>(); for (Row r : t) at.put(r.get("Id"), r);
+      for (Row r : at.values()) { Row up = at.get(r.get("ParentId")), top = up == null ? null : at.get(up.get("ParentId")); if (up == null || top == null || !(r.get("Lv") instanceof byte[]) || !"VBA".equals(up.get("Name")) || !"VBAProject".equals(top.get("Name"))) continue; out.println(G.toJson(m("stream", r.get("Name"), "b", Base64.getEncoder().encodeToString((byte[]) r.get("Lv"))))); }
+    } catch (Exception e) { out.println(G.toJson(m("trouble", "vba", "why", String.valueOf(e.getMessage())))); }
   }
   static Object plain(Object v) throws Exception {
     if (v == null || v instanceof Number || v instanceof Boolean || v instanceof String) return v instanceof Float ? Double.valueOf(v.toString()) : v;

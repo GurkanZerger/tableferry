@@ -46,6 +46,7 @@ tableferry convert shop.accdb mysql://root@127.0.0.1/shop --yes
 tableferry schema shop.accdb                            # tables, keys, links, indexes
 tableferry query shop.accdb "select count(*) from customer"
 tableferry compare before.accdb after.duckdb            # what differs, row by row
+tableferry rewrite old.accdb --dialect sqlite           # queries and VBA that need work after the move
 ```
 
 ## With Claude or another assistant (MCP)
@@ -56,14 +57,36 @@ Without a command, tableferry is an MCP server over stdio:
 { "mcpServers": { "tableferry": { "command": "tableferry" } } }
 ```
 
-It offers five tools: `convert`, `schema`, `query`, `translate` (SQL of one database into that of another) and `compare`. Then you can say: *"Move this Access file to SQLite and tell me whether anything was lost."*
+It offers six tools: `convert`, `schema`, `query`, `translate` (SQL of one database into that of another), `compare` and `rewrite`. Then you can say: *"Move this Access file to SQLite and tell me whether anything was lost."*
+
+## What still has to be rewritten
+
+The rows arrive by themselves. The saved queries and the VBA do not, and `rewrite` tells you which of them need your hand, and why:
+
+```console
+$ tableferry rewrite old.accdb
+{
+ "to": "sqlite",
+ "summary": {"queries": 28, "queries_to_rewrite": 14, "vba_modules": 8, "vba_lines": 412, "vba_lines_that_touch_data": 8, ...},
+ "queries_to_rewrite": [
+  {
+   "name": "~sq_cOrders~sq_cProducts",
+   "behind": "form Orders, control Products",
+   "sql": "SELECT code, title FROM product WHERE maker=Forms![Orders]!Maker;",
+   "why": ["reads a value from an open form (Forms!...): the program that asks has to pass it", ...]
+  }, ...
+```
+
+- **Queries**: all of them, also the hidden ones behind forms, reports and lists. For SQLite and DuckDB each one is tried on empty copies of the tables. For the others it is only read. A query that would run but answer differently is named too: `Like "A*"` finds nothing outside Access, and says nothing about it.
+- **VBA**: every line that touches the data, with its module, procedure and line number: SQL written into the code, DAO and ADO, `DoCmd.RunSQL`, `DLookup` and its family, `RowSource` and the like. The source is read out of the file itself; Access is not needed.
+- **Not seen**: SQL that the code puts together from small pieces, what macros do (only their names are listed), and the VBA of files in the Access 2000 format. The list is a careful reader, not a guarantee.
 
 ## What goes along
 
 | | |
 |---|---|
 | Carried over | tables, column types, primary keys, auto numbers, links (foreign keys), indexes, binary data, Access files with a password |
-| Not carried over | saved queries and views (their SQL is shown by `schema`), forms, reports, macros, VBA, triggers, stored procedures |
+| Not carried over | saved queries and views (shown by `schema`, judged by `rewrite`), forms, reports, macros, VBA, triggers, stored procedures |
 | Told, never hidden | links that the new database would refuse, text that Access has to cut at 255 letters, whole numbers that Access keeps as Double |
 
 The source is opened for reading only. The new file is written beside its place and moved there when it is whole. Writing into a running database needs `--yes`, and tables that already exist are never replaced.

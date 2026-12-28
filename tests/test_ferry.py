@@ -111,6 +111,6 @@ def test_mcp_speaks(shop):
     )
     a, b, c = map(json.loads, r.stdout.splitlines())
     assert a["result"]["serverInfo"]["name"] == "tableferry"
-    assert {t["name"] for t in b["result"]["tools"]} == {"convert", "schema", "query", "translate", "compare"}
+    assert {t["name"] for t in b["result"]["tools"]} == {"convert", "schema", "query", "translate", "compare", "rewrite"}
     assert not c["result"].get("isError") and "order line" in c["result"]["content"][0]["text"]
     assert shutil.which("tableferry") or True

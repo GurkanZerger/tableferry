@@ -462,6 +462,22 @@ AK = dict(
 )
 
 
+def access_tab(o):
+    C = [
+        Col(
+            x["name"],
+            AK.get(x["type"], "long"),
+            x["len"] if x["type"] == "TEXT" else 36 if x["type"] == "GUID" else None,
+            19 if x["type"] == "MONEY" else x["p"],
+            4 if x["type"] == "MONEY" else x["s"],
+            x["need"],
+            x["auto"],
+        )
+        for x in o["cols"]
+    ]
+    return Tab(o["table"], C, o["pk"], idx=o["idx"], count=0)
+
+
 def from_access(f, tmp):
     """Access -> a small store of our own on disk, so that big files do not fill the memory"""
     p = subprocess.Popen(java() + ["read", f], stdout=-1, stderr=subprocess.PIPE, text=True, encoding="utf-8")
@@ -493,19 +509,8 @@ def from_access(f, tmp):
             continue
         flush() if t else None
         if "table" in o:
-            C = [
-                Col(
-                    x["name"],
-                    AK.get(x["type"], "long"),
-                    x["len"] if x["type"] == "TEXT" else 36 if x["type"] == "GUID" else None,
-                    19 if x["type"] == "MONEY" else x["p"],
-                    4 if x["type"] == "MONEY" else x["s"],
-                    x["need"],
-                    x["auto"],
-                )
-                for x in o["cols"]
-            ]
-            t = Tab(o["table"], C, o["pk"], idx=o["idx"], count=0)
+            t = access_tab(o)
+            C = t.cols
             L.append(t)
             k = len(L) - 1
             c.execute(f"create table t{k} ({','.join(f'c{i}' for i in range(len(C)))})")
@@ -1732,6 +1737,8 @@ def sql_fault(e, c=None):
     )
 
 
+from .rewrite import rewrite  # noqa: E402  it uses the types above
+
 TOOLS = dict(
     [
         T(
@@ -1784,6 +1791,15 @@ TOOLS = dict(
             ["input", "other"],
             input=WHERE,
             other="the second one",
+            **PW,
+        ),
+        T(
+            rewrite,
+            "What has to be rewritten by hand after an Access file has moved: every saved query (also those behind forms and reports) with the reason why it will not run or would answer differently, and every line of VBA that touches the data. For SQLite and DuckDB each query is really tried on empty copies of the tables. Changes nothing.",
+            ["input"],
+            input="an Access file (.accdb, .mdb)",
+            dialect="where it goes: sqlite (default), duckdb, mysql, postgres, sqlserver, oracle",
+            all=boo("also show the queries that need no change"),
             **PW,
         ),
     ]
