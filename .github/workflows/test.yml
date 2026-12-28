@@ -9,8 +9,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: astral-sh/setup-uv@v5
       - run: uv run --all-extras pytest -q
@@ -30,6 +30,6 @@ jobs:
     env:
       TABLEFERRY_TEST_URLS: postgres://postgres:test@127.0.0.1:5432/shop mysql://root:test@127.0.0.1:3306/shop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v5
       - run: uv run --all-extras pytest -q tests/test_live.py
