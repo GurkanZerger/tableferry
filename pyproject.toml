@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tableferry"
+dynamic = ["version"]
+description = "Move a database into another kind (Access, SQLite, DuckDB, MySQL, PostgreSQL, SQL Server, Oracle, Excel) and prove that every row arrived. Command line and MCP server."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Gürkan Zergeroğlu" }]
+keywords = ["access", "accdb", "mdb", "sqlite", "duckdb", "migration", "mcp", "database", "macos"]
+classifiers = ["Development Status :: 4 - Beta", "Environment :: Console", "Topic :: Database", "Programming Language :: Python :: 3"]
+dependencies = ["duckdb>=1.1", "sqlglot>=25", "openpyxl>=3.1", "cryptography>=42"]
+
+[project.optional-dependencies]
+mysql = ["pymysql>=1.1"]
+postgres = ["psycopg[binary]>=3.1"]
+sqlserver = ["pymssql>=2.3"]
+oracle = ["oracledb>=2"]
+parquet = ["pyarrow>=16"]
+all = ["tableferry[mysql,postgres,sqlserver,oracle,parquet]"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pyarrow>=16"]
+
+[project.scripts]
+tableferry = "tableferry.cli:main"
+
+[tool.hatch.version]
+path = "src/tableferry/__init__.py"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
